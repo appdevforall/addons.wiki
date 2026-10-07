@@ -3055,4 +3055,4 @@ After building, find your plugin at:
   myplugin-debug.cgp     # Debug build
 ```
 
-*Last updated:* 18 May 2026
+*Last updated:* 7 October 2026
