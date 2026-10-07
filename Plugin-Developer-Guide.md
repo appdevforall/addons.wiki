@@ -2875,6 +2875,124 @@ val snippetService = context.services.get(IdeSnippetService::class.java)
 snippetService?.refreshSnippets(context.pluginId)
 ```
 
+<a id="language-extension-api"></a>
+
+# Language Extension API
+
+Plugins can add syntax highlighting and code completion for a file type via `LanguageExtension`.
+
+<a id="languageextension"></a>
+
+## LanguageExtension
+
+Implement this interface alongside `IPlugin` to contribute languages.
+
+**Required permissions:** `native.code` for a grammar, `system.commands` for a language server. Set `plugin.min_ide_version` to `26.41` or later.
+
+```
+interface LanguageExtension : IPlugin {
+    fun getLanguages(): List<LanguageDefinition>
+}
+```
+
+<a id="getlanguages-listlanguagedefinition"></a>
+
+### getLanguages(): List<LanguageDefinition>
+
+Called when the plugin is loaded or enabled. Returns the languages your plugin contributes. Files that are already open switch to the new language without being reopened.
+
+```
+class MyPlugin : IPlugin, LanguageExtension {
+
+    override fun initialize(context: PluginContext): Boolean = true
+    override fun activate(): Boolean = true
+    override fun deactivate(): Boolean = true
+    override fun dispose() {}
+
+    override fun getLanguages() = listOf(
+        LanguageDefinition(
+            languageId = "python",
+            fileExtensions = setOf("py"),
+            grammar = TreeSitterGrammar(name = "python", queriesAssetPath = "treesitter/python"),
+            server = LanguageServerDefinition(command = listOf("pylsp"))
+        )
+    )
+}
+```
+
+* * *
+
+<a id="languagedefinition"></a>
+
+## LanguageDefinition
+
+```
+data class LanguageDefinition(
+    val languageId: String,
+    val fileExtensions: Set<String>,
+    val grammar: TreeSitterGrammar? = null,
+    val server: LanguageServerDefinition? = null,
+)
+```
+
+**languageId**: Language identifier sent to the language server (e.g. `"python"`).
+
+**fileExtensions**: File extensions without the dot (e.g. `setOf("py")`). Extensions the IDE already handles (`java`, `kt`, `kts`, `xml`, `json`, `log`, `gradle`, C/C++) cannot be claimed.
+
+**grammar**: Tree-sitter grammar for syntax highlighting. `null` for none.
+
+**server**: Language server for code completion. `null` for none.
+
+<a id="treesittergrammar"></a>
+
+## TreeSitterGrammar
+
+```
+data class TreeSitterGrammar(
+    val name: String,
+    val queriesAssetPath: String,
+)
+```
+
+**name**: Grammar name. Ship `lib/<abi>/libtree-sitter-<name>.so` for `arm64-v8a` and `armeabi-v7a`, exporting `tree_sitter_<name>`. Build it from the grammar's `src/parser.c` and `src/scanner.c` with `externalNativeBuild`, using a grammar release up to 0.23.x.
+
+**queriesAssetPath**: Folder under `assets/` that holds `highlights.scm` (optionally `locals.scm`, `blocks.scm`, `brackets.scm`, `indents.scm`).
+
+<a id="highlight-captures"></a>
+
+### Highlight Captures
+
+Use standard capture names so every color scheme can style them: `@comment`, `@keyword`, `@string`, `@number`, `@boolean`, `@constant`, `@type`, `@function`, `@function.call`, `@function.method`, `@variable`, `@parameter`, `@property`, `@field`, `@attribute`, `@operator`.
+
+When two patterns capture the same node, the first one wins, so put catch-all patterns last:
+
+```
+(comment) @comment
+(string) @string
+(function_definition name: (identifier) @function)
+(identifier) @variable
+```
+
+<a id="languageserverdefinition"></a>
+
+## LanguageServerDefinition
+
+```
+data class LanguageServerDefinition(
+    val command: List<String>,
+    val environment: Map<String, String> = emptyMap(),
+    val initializationOptions: Map<String, Any?> = emptyMap(),
+)
+```
+
+**command**: Command and arguments that start a stdio language server. A bare name (e.g. `"pylsp"`) runs from the Termux `bin` directory. Install the server yourself, e.g. with `IdeCommandService`.
+
+**environment**: Extra environment variables, added to the Termux environment.
+
+**initializationOptions**: Sent in the server's `initialize` request.
+
+The server starts when the first matching file opens and provides completion, diagnostics, go to definition, find references, signature help and formatting. See `plugins/Python-Tools` for a complete example.
+
 <a id="debugging-logging"></a>
 
 ## Debugging & Logging
